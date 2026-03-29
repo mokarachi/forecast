@@ -1,0 +1,259 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>City Forecast Tool (10 Days)</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f0f2f5; }
+    
+    /* Search Box Container */
+    .search-container { 
+        background: white; 
+        padding: 25px; 
+        border-radius: 12px; 
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+        max-width: 600px; 
+        margin: 0 auto 30px auto;
+        text-align: center;
+    }
+
+    input[type="text"] { 
+        padding: 12px; 
+        width: 60%; 
+        font-size: 16px; 
+        border: 2px solid #ddd; 
+        border-radius: 6px; 
+        outline: none;
+    }
+
+    input[type="text"]:focus { border-color: #2980b9; }
+
+    button { 
+        padding: 12px 25px; 
+        font-size: 16px; 
+        background-color: #2980b9; 
+        color: white; 
+        border: none; 
+        border-radius: 6px; 
+        cursor: pointer; 
+        margin-left: 10px;
+        transition: background 0.3s;
+    }
+
+    button:hover { background-color: #1c5980; }
+
+    /* Results Container */
+    #result-container { max-width: 900px; margin: 0 auto; }
+
+    /* Weather Card */
+    .weather-card { 
+        background: white; 
+        padding: 0; 
+        border-radius: 12px; 
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
+        overflow: hidden; 
+        animation: fadeIn 0.5s;
+    }
+
+    .card-header {
+        background: #2c3e50;
+        color: white;
+        padding: 20px;
+        text-align: center;
+    }
+    
+    .card-header h2 { margin: 0; font-size: 24px; }
+    .card-header p { margin: 5px 0 0 0; opacity: 0.8; font-size: 14px; }
+
+    /* Table Styling */
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 12px 15px; text-align: center; border-bottom: 1px solid #eee; }
+    th { background-color: #f8f9fa; color: #444; font-weight: 600; text-transform: uppercase; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover { background-color: #f9f9f9; }
+
+    /* Data Highlights */
+    .temp-high { color: #e74c3c; font-weight: bold; }
+    .temp-low { color: #3498db; font-weight: bold; }
+    .rain-chance { color: #2980b9; font-weight: bold; background-color: #ebf5fb; padding: 4px 8px; border-radius: 4px; }
+
+    /* Loading Animation */
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    
+    .error { color: red; margin-top: 10px; font-weight: bold; }
+
+</style>
+</head>
+
+<body>
+
+    <div class="search-container">
+        <h3>PMD / Universal Forecast Tool</h3>
+        <input type="text" id="cityInput" placeholder="Enter City Name (e.g. Lahore, Dubai)" onkeypress="handleEnter(event)">
+        <button onclick="fetchWeather()">Get Forecast</button>
+        <div id="statusMsg"></div>
+    </div>
+
+    <div id="result-container"></div>
+
+<script>
+
+// ----------------------
+// 1. GEOCODING (Get Lat/Lon from Name)
+// ----------------------
+async function getCoordinates(cityName) {
+    // Open-Meteo Geocoding API
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${cityName}&count=1&language=en&format=json`;
+    
+    try {
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        if (!data.results || data.results.length === 0) {
+            throw new Error("City not found.");
+        }
+
+        return data.results[0]; // Returns object { name, latitude, longitude, country, ... }
+    } catch (error) {
+        console.error(error);
+        return null;
+    }
+}
+
+// ----------------------
+// 2. WEATHER API (Get 10 Day Forecast)
+// ----------------------
+async function getForecast(lat, lon) {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,cloudcover_mean&forecast_days=10&timezone=auto`;
+
+    try {
+        const response = await fetch(url);
+        return await response.json();
+    } catch (error) {
+        return null;
+    }
+}
+
+// ----------------------
+// 3. MAIN CONTROLLER
+// ----------------------
+async function fetchWeather() {
+    const input = document.getElementById("cityInput");
+    const city = input.value.trim();
+    const status = document.getElementById("statusMsg");
+    const container = document.getElementById("result-container");
+
+    if (!city) {
+        status.innerHTML = "<span class='error'>Please enter a city name.</span>";
+        return;
+    }
+
+    // Reset UI
+    status.innerHTML = "Searching location...";
+    container.innerHTML = "";
+
+    // Step A: Get Coordinates
+    const location = await getCoordinates(city);
+
+    if (!location) {
+        status.innerHTML = "<span class='error'>Location not found. Check spelling.</span>";
+        return;
+    }
+
+    status.innerHTML = `Found: ${location.name}, ${location.country} (Fetching Data...)`;
+
+    // Step B: Get Forecast
+    const weatherData = await getForecast(location.latitude, location.longitude);
+
+    if (!weatherData || !weatherData.daily) {
+        status.innerHTML = "<span class='error'>Error fetching weather data.</span>";
+        return;
+    }
+
+    status.innerHTML = ""; // Clear status
+    renderTable(location, weatherData.daily);
+}
+
+// ----------------------
+// 4. RENDER HTML
+// ----------------------
+function renderTable(loc, data) {
+    const container = document.getElementById("result-container");
+    
+    let rows = "";
+
+    for (let i = 0; i < data.time.length; i++) {
+        
+        // Date Formatting
+        const dateObj = new Date(data.time[i]);
+        const dateStr = dateObj.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+        // Rain Logic
+        const precip = data.precipitation_sum[i];
+        let rainDisplay = "-";
+        if (precip > 0) {
+            rainDisplay = `<span class="rain-chance">${precip} mm</span>`;
+        }
+
+        // Wind Direction
+        const windDir = getCardinalDirection(data.wind_direction_10m_dominant[i]);
+
+        rows += `
+            <tr>
+                <td style="text-align:left; padding-left:20px; font-weight:bold; color:#555;">${dateStr}</td>
+                <td>
+                    <span class="temp-low">${data.temperature_2m_min[i]}°</span> 
+                    / 
+                    <span class="temp-high">${data.temperature_2m_max[i]}°</span>
+                </td>
+                <td>${rainDisplay}</td>
+                <td>${data.cloudcover_mean[i]}%</td>
+                <td>${data.wind_speed_10m_max[i]} km/h <br><span style="font-size:11px; color:#888;">${windDir}</span></td>
+            </tr>
+        `;
+    }
+
+    const html = `
+        <div class="weather-card">
+            <div class="card-header">
+                <h2>${loc.name}</h2>
+                <p>${loc.country} | Lat: ${loc.latitude.toFixed(2)}, Lon: ${loc.longitude.toFixed(2)}</p>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="text-align:left; padding-left:20px;">Date</th>
+                        <th>Temp (Min/Max)</th>
+                        <th>Rain (Sum)</th>
+                        <th>Cloud Cover</th>
+                        <th>Max Wind</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows}
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    container.innerHTML = html;
+}
+
+// Helper: Convert degrees to cardinal direction
+function getCardinalDirection(angle) {
+    const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    return directions[Math.round(angle / 45) % 8];
+}
+
+// Helper: Allow "Enter" key
+function handleEnter(e) {
+    if(e.key === 'Enter') fetchWeather();
+}
+
+</script>
+
+</body>
+</html>
