@@ -2,258 +2,293 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title>City Forecast Tool (10 Days)</title>
+<title>Forecast Tiles with Wind Compass</title>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <style>
-    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f0f2f5; }
-    
-    /* Search Box Container */
-    .search-container { 
-        background: white; 
-        padding: 25px; 
-        border-radius: 12px; 
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
-        max-width: 600px; 
-        margin: 0 auto 30px auto;
-        text-align: center;
-    }
-
-    input[type="text"] { 
-        padding: 12px; 
-        width: 60%; 
-        font-size: 16px; 
-        border: 2px solid #ddd; 
-        border-radius: 6px; 
-        outline: none;
-    }
-
-    input[type="text"]:focus { border-color: #2980b9; }
-
-    button { 
-        padding: 12px 25px; 
-        font-size: 16px; 
-        background-color: #2980b9; 
-        color: white; 
-        border: none; 
-        border-radius: 6px; 
-        cursor: pointer; 
-        margin-left: 10px;
-        transition: background 0.3s;
-    }
-
+    body { font-family: Arial, sans-serif; padding: 20px; background-color: #f0f2f5; }
+    .search-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); max-width: 600px; margin: 0 auto 20px auto; text-align: center; }
+    input[type="text"] { padding: 10px; width: 60%; font-size: 16px; border: 1px solid #ccc; border-radius: 4px; }
+    button { padding: 10px 20px; font-size: 16px; background-color: #2980b9; color: white; border: none; border-radius: 4px; cursor: pointer; margin-left: 10px; }
     button:hover { background-color: #1c5980; }
-
-    /* Results Container */
-    #result-container { max-width: 900px; margin: 0 auto; }
-
-    /* Weather Card */
-    .weather-card { 
-        background: white; 
-        padding: 0; 
-        border-radius: 12px; 
-        box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
-        overflow: hidden; 
-        animation: fadeIn 0.5s;
-    }
-
-    .card-header {
-        background: #2c3e50;
-        color: white;
-        padding: 20px;
-        text-align: center;
-    }
-    
-    .card-header h2 { margin: 0; font-size: 24px; }
-    .card-header p { margin: 5px 0 0 0; opacity: 0.8; font-size: 14px; }
-
-    /* Table Styling */
-    table { border-collapse: collapse; width: 100%; }
-    th, td { padding: 12px 15px; text-align: center; border-bottom: 1px solid #eee; }
-    th { background-color: #f8f9fa; color: #444; font-weight: 600; text-transform: uppercase; font-size: 12px; }
-    tr:last-child td { border-bottom: none; }
+    .day-buttons { margin: 20px 0; text-align: center; }
+    .day-buttons button { margin: 5px; padding: 8px 14px; border: none; border-radius: 4px; background: #555; color: white; cursor: pointer; }
+    .day-buttons button:hover { background: #333; }
+    .tile { display: none; background: white; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); padding: 20px; }
+    .tile.active { display: block; animation: fadeIn 0.5s ease-in-out; }
+    @keyframes fadeIn { from {opacity:0; transform:scale(0.95);} to {opacity:1; transform:scale(1);} }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    th, td { padding: 8px; text-align: center; border-bottom: 1px solid #eee; }
+    th { background-color: #f8f9fa; font-weight: bold; }
     tr:hover { background-color: #f9f9f9; }
-
-    /* Data Highlights */
-    .temp-high { color: #e74c3c; font-weight: bold; }
-    .temp-low { color: #3498db; font-weight: bold; }
-    .rain-chance { color: #2980b9; font-weight: bold; background-color: #ebf5fb; padding: 4px 8px; border-radius: 4px; }
-
-    /* Loading Animation */
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    
-    .error { color: red; margin-top: 10px; font-weight: bold; }
-
+    .rainy { background-color: #cce7ff !important; font-weight: bold; }
+    canvas { margin-top: 20px; display: block; margin-left: auto; margin-right: auto; }
 </style>
 </head>
-
 <body>
-
     <div class="search-container">
-        <h3>PMD / Universal Forecast Tool</h3>
-        <input type="text" id="cityInput" placeholder="Enter City Name (e.g. Lahore, Dubai)" onkeypress="handleEnter(event)">
+        <h3>Forecast Tiles with Wind Compass</h3>
+        <input type="text" id="cityInput" placeholder="Enter City Name (e.g. Karachi)" onkeypress="handleEnter(event)">
         <button onclick="fetchWeather()">Get Forecast</button>
         <div id="statusMsg"></div>
     </div>
+    <div class="day-buttons" id="day-buttons"></div>
+    <div id="tile-container"></div>
 
-    <div id="result-container"></div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 <script>
-
-// ----------------------
-// 1. GEOCODING (Get Lat/Lon from Name)
-// ----------------------
 async function getCoordinates(cityName) {
-    // Open-Meteo Geocoding API
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${cityName}&count=1&language=en&format=json`;
-    
-    try {
-        const response = await fetch(url);
-        const data = await response.json();
-        
-        if (!data.results || data.results.length === 0) {
-            throw new Error("City not found.");
-        }
-
-        return data.results[0]; // Returns object { name, latitude, longitude, country, ... }
-    } catch (error) {
-        console.error(error);
-        return null;
-    }
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!data.results || data.results.length === 0) return null;
+    return data.results[0];
 }
 
-// ----------------------
-// 2. WEATHER API (Get 10 Day Forecast)
-// ----------------------
-async function getForecast(lat, lon) {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,cloudcover_mean&forecast_days=10&timezone=auto`;
-
-    try {
-        const response = await fetch(url);
-        return await response.json();
-    } catch (error) {
-        return null;
-    }
+async function getForecasts(lat, lon) {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation,cloudcover,wind_speed_10m,wind_direction_10m&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,cloudcover_mean,wind_speed_10m_max,wind_direction_10m_dominant&forecast_days=10&timezone=auto`;
+    const response = await fetch(url);
+    return await response.json();
 }
 
-// ----------------------
-// 3. MAIN CONTROLLER
-// ----------------------
 async function fetchWeather() {
-    const input = document.getElementById("cityInput");
-    const city = input.value.trim();
+    const city = document.getElementById("cityInput").value.trim();
     const status = document.getElementById("statusMsg");
-    const container = document.getElementById("result-container");
+    const tileContainer = document.getElementById("tile-container");
+    const dayButtons = document.getElementById("day-buttons");
 
-    if (!city) {
-        status.innerHTML = "<span class='error'>Please enter a city name.</span>";
-        return;
-    }
+    if (!city) { status.innerHTML = "<span style='color:red;'>Please enter a city name.</span>"; return; }
+    status.innerHTML = "Searching location..."; tileContainer.innerHTML = ""; dayButtons.innerHTML = "";
 
-    // Reset UI
-    status.innerHTML = "Searching location...";
-    container.innerHTML = "";
-
-    // Step A: Get Coordinates
     const location = await getCoordinates(city);
-
-    if (!location) {
-        status.innerHTML = "<span class='error'>Location not found. Check spelling.</span>";
-        return;
-    }
-
+    if (!location) { status.innerHTML = "<span style='color:red;'>Location not found.</span>"; return; }
     status.innerHTML = `Found: ${location.name}, ${location.country} (Fetching Data...)`;
 
-    // Step B: Get Forecast
-    const weatherData = await getForecast(location.latitude, location.longitude);
-
-    if (!weatherData || !weatherData.daily) {
-        status.innerHTML = "<span class='error'>Error fetching weather data.</span>";
-        return;
+    const weatherData = await getForecasts(location.latitude, location.longitude);
+    if (weatherData && weatherData.hourly && weatherData.daily) {
+        renderTiles(location, weatherData.hourly, weatherData.daily);
+    } else {
+        tileContainer.innerHTML = "<p style='color:red;'>No forecast data available.</p>";
     }
 
-    status.innerHTML = ""; // Clear status
-    renderTable(location, weatherData.daily);
+    status.innerHTML = "";
 }
 
-// ----------------------
-// 4. RENDER HTML
-// ----------------------
-function renderTable(loc, data) {
-    const container = document.getElementById("result-container");
-    
-    let rows = "";
 
-    for (let i = 0; i < data.time.length; i++) {
-        
-        // Date Formatting
-        const dateObj = new Date(data.time[i]);
-        const dateStr = dateObj.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
-        // Rain Logic
-        const precip = data.precipitation_sum[i];
-        let rainDisplay = "-";
-        if (precip > 0) {
-            rainDisplay = `<span class="rain-chance">${precip} mm</span>`;
-        }
 
-        // Wind Direction
-        const windDir = getCardinalDirection(data.wind_direction_10m_dominant[i]);
 
-        rows += `
-            <tr>
-                <td style="text-align:left; padding-left:20px; font-weight:bold; color:#555;">${dateStr}</td>
-                <td>
-                    <span class="temp-low">${data.temperature_2m_min[i]}°</span> 
-                    / 
-                    <span class="temp-high">${data.temperature_2m_max[i]}°</span>
-                </td>
-                <td>${rainDisplay}</td>
-                <td>${data.cloudcover_mean[i]}%</td>
-                <td>${data.wind_speed_10m_max[i]} km/h <br><span style="font-size:11px; color:#888;">${windDir}</span></td>
-            </tr>
-        `;
-    }
 
-    const html = `
-        <div class="weather-card">
-            <div class="card-header">
-                <h2>${loc.name}</h2>
-                <p>${loc.country} | Lat: ${loc.latitude.toFixed(2)}, Lon: ${loc.longitude.toFixed(2)}</p>
-            </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+function renderTiles(loc, hourly, daily) {
+    const tileContainer = document.getElementById("tile-container");
+    const dayButtons = document.getElementById("day-buttons");
+    const grouped = {};
+
+    // Group hourly data by day
+    hourly.time.forEach((t, i) => {
+        const dayKey = new Date(t).toDateString();
+        if (!grouped[dayKey]) grouped[dayKey] = [];
+        grouped[dayKey].push({
+            time: new Date(t).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
+            temp: hourly.temperature_2m[i],
+            rain: hourly.precipitation[i],
+            cloud: hourly.cloudcover[i],
+            wind: Math.round(hourly.wind_speed_10m[i] / 1.852), // knots, rounded
+            windDirDeg: hourly.wind_direction_10m[i],
+            windDir: getCardinalDirection(hourly.wind_direction_10m[i])
+        });
+    });
+
+    const days = Object.keys(grouped);
+    tileContainer.innerHTML = "";
+    dayButtons.innerHTML = "";
+
+    // Hourly tiles
+    days.forEach((day, idx) => {
+        dayButtons.innerHTML += `<button onclick="showTile(${idx})">${day}</button>`;
+        const rows = grouped[day].map(entry => {
+            const rainClass = entry.rain > 0 ? "rainy" : "";
+            return `<tr class="${rainClass}">
+                <td>${entry.time}</td>
+                <td>${entry.temp}°</td>
+                <td>${entry.rain} mm</td>
+                <td>${entry.cloud}%</td>
+                <td>${entry.wind} kn (${entry.windDir})</td>
+            </tr>`;
+        }).join("");
+
+        tileContainer.innerHTML += `
+            <div class="tile" id="tile${idx}">
+                <h2>${loc.name} – ${day} (Hourly)</h2>
+                <table>
+                    <thead><tr><th>Time</th><th>Temp</th><th>Rain</th><th>Cloud</th><th>Wind</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>`;
+    });
+
+    // 10‑Day forecast tile
+    const dailyTileIndex = days.length;
+    dayButtons.innerHTML += `<button onclick="showTile(${dailyTileIndex})">10‑Day Forecast</button>`;
+
+    let dailyRows = "";
+    daily.time.forEach((t, i) => {
+        const dateObj = new Date(t);
+        const dateStr = dateObj.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+        const rain = daily.precipitation_sum[i];
+        const rainClass = rain > 0 ? "rainy" : "";
+        const dayKey = dateObj.toDateString();
+        const dayHours = grouped[dayKey] || [];
+        const speeds = dayHours.map(h => h.wind); // already rounded
+        const dirs = dayHours.map(h => h.windDirDeg);
+
+        const windMin = speeds.length ? Math.min(...speeds) : "-";
+        const windMax = speeds.length ? Math.max(...speeds) : "-";
+        const windAvgDeg = dirs.length ? dirs.reduce((a,b)=>a+b,0)/dirs.length : 0;
+        const windAvgDir = getCardinalDirection(windAvgDeg);
+        const windMinDir = dirs.length ? getCardinalDirection(Math.min(...dirs)) : "-";
+        const windMaxDir = dirs.length ? getCardinalDirection(Math.max(...dirs)) : "-";
+
+        // Side‑by‑side layout: compass + values
+        dailyRows += `<tr class="${rainClass}">
+            <td>${dateStr}</td>
+            <td>${daily.temperature_2m_min[i]}° / ${daily.temperature_2m_max[i]}°</td>
+            <td>${rain} mm</td>
+            <td>${daily.cloudcover_mean[i]}%</td>
+            <td style="display:flex; align-items:center; gap:10px;">
+                <canvas id="windCompass${i}" width="80" height="80"></canvas>
+                <div style="font-size:12px; line-height:1.4;">
+                    ${windMin}–${windMax} kn<br>
+                    Avg: ${windAvgDir}<br>
+                    Ext: ${windMinDir}/${windMaxDir}
+                </div>
+            </td>
+        </tr>`;
+
+        setTimeout(() => drawCompass(`windCompass${i}`, windAvgDeg, Math.min(...dirs), Math.max(...dirs), dayHours), 100);
+    });
+
+    tileContainer.innerHTML += `
+        <div class="tile" id="tile${dailyTileIndex}">
+            <h2>${loc.name} – 10‑Day Forecast</h2>
             <table>
-                <thead>
-                    <tr>
-                        <th style="text-align:left; padding-left:20px;">Date</th>
-                        <th>Temp (Min/Max)</th>
-                        <th>Rain (Sum)</th>
-                        <th>Cloud Cover</th>
-                        <th>Max Wind</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rows}
-                </tbody>
+                <thead><tr><th>Date</th><th>Temp (Min/Max)</th><th>Rain</th><th>Cloud</th><th>Wind (kn)</th></tr></thead>
+                <tbody>${dailyRows}</tbody>
             </table>
-        </div>
-    `;
+        </div>`;
 
-    container.innerHTML = html;
+    showTile(0);
 }
 
-// Helper: Convert degrees to cardinal direction
+function showTile(idx) {
+    const tiles = document.querySelectorAll(".tile");
+    tiles.forEach((tile, i) => {
+        tile.classList.remove("active");
+        if (i === idx) tile.classList.add("active");
+    });
+}
+
 function getCardinalDirection(angle) {
     const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return directions[Math.round(angle / 45) % 8];
 }
 
-// Helper: Allow "Enter" key
+// Smaller compass with hourly color coding
+function drawCompass(canvasId, avgDeg, minDeg, maxDeg, hours) {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const center = 40; // smaller center
+    const radius = 30; // smaller radius
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Circle
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, 2 * Math.PI);
+    ctx.stroke();
+
+    // Hourly directions with color coding
+    if (hours && hours.length) {
+        const maxSpeed = Math.max(...hours.map(h => h.wind));
+        hours.forEach(h => {
+            const deg = h.windDirDeg;
+            const speed = h.wind;
+            const intensity = speed / maxSpeed;
+            const shade = Math.floor(50 + 205 * intensity);
+            ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+            ctx.beginPath();
+            const angle = (deg - 90) * Math.PI / 180;
+            const x = center + Math.cos(angle) * (radius - 10);
+            const y = center + Math.sin(angle) * (radius - 10);
+            ctx.moveTo(center, center);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+        });
+    }
+
+    // Shaded sector
+    const start = (minDeg - 90) * Math.PI / 180;
+    const end = (maxDeg - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.moveTo(center, center);
+    ctx.arc(center, center, radius-5, start, end);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(173,216,230,0.3)";
+    ctx.fill();
+
+    // Arrows
+    drawArrow(ctx, center, center, avgDeg, radius-5, "blue");
+    drawArrow(ctx, center, center, minDeg, radius-8, "black");
+    drawArrow(ctx, center, center, maxDeg, radius-8, "black");
+}
+
+function drawArrow(ctx, cx, cy, deg, length, color) {
+    const angle = (deg - 90) * Math.PI / 180;
+    const x = cx + Math.cos(angle) * length;
+    const y = cy + Math.sin(angle) * length;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+}
+
 function handleEnter(e) {
     if(e.key === 'Enter') fetchWeather();
 }
-
 </script>
-
 </body>
 </html>
